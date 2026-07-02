@@ -15,9 +15,12 @@ from kivymd.uix.textfield import MDTextField
 from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock  
 from kivy.graphics.texture import Texture
+from kivy.metrics import dp
 import os
 import cv2
 import math
+import datetime
+from collections import Counter
 
 # ==========================================
 # IMPORTACIÓN ESTÁNDAR DE MEDIAPIPE (LIMPIA)
@@ -36,7 +39,15 @@ DATOS_USUARIO = {
     "ejercicio": None,
     "plan_sugerido": None,
     "membresia": "Gratis",
-    "membresia_activa": False
+    "membresia_activa": False,
+    # Rutina generada por la IA al pagar una membresía premium
+    "rutina_ia": None,
+    # Progreso real del usuario
+    "historial_sesiones": [],   # lista de dicts: fecha, ejercicio, reps, dia_semana
+    "reps_totales": 0,
+    "total_sesiones": 0,
+    "racha_actual": 0,
+    "ultima_fecha_entreno": None,
 }
 
 COLOR_AMARILLO = (1, 0.84, 0, 1)
@@ -44,8 +55,72 @@ COLOR_BLANCO = (1, 1, 1, 1)
 CONTENIDO_PLANES = {
     "Premium Mensual": "Incluye:\n- Todos los ejercicios\n- Historial ilimitado\n- Rutinas personalizadas con IA",
     "Premium Anual": "Incluye:\n- Todo lo del plan mensual\n- Ahorro del 33%\n- Soporte prioritario",
-    "Gratis": "Incluye:\n- 3 ejercicios básicos\n- Historial limitado\n- Sin rutinas personalizadas"
+    "Gratis": "Incluye:\n- Cámara IA gratuita para todos los ejercicios\n- Historial limitado\n- Sin rutinas personalizadas"
 }
+
+DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+
+
+def generar_rutina_ia(plan):
+    """Genera una rutina de entrenamiento (semanal o mensual) según el plan pagado."""
+    if plan == "Premium Mensual":
+        return {
+            "tipo": "Plan Semanal",
+            "duracion": "Se repite cada semana durante tu mes de suscripción",
+            "dias": [
+                {"dia": "Lunes", "ejercicio": "Sentadillas", "series": "4x12"},
+                {"dia": "Miércoles", "ejercicio": "Flexiones", "series": "4x15"},
+                {"dia": "Viernes", "ejercicio": "Dominadas", "series": "3x8"},
+                {"dia": "Sábado", "ejercicio": "Circuito mixto", "series": "3 rondas"},
+            ]
+        }
+    elif plan == "Premium Anual":
+        return {
+            "tipo": "Plan Mensual",
+            "duracion": "Estructura de 4 semanas progresivas, se renueva cada mes",
+            "dias": [
+                {"dia": "Semana 1", "ejercicio": "Adaptación: Sentadillas y Flexiones", "series": "3x10"},
+                {"dia": "Semana 2", "ejercicio": "Fuerza: Dominadas y Sentadillas", "series": "4x10"},
+                {"dia": "Semana 3", "ejercicio": "Resistencia: Circuito completo", "series": "4 rondas"},
+                {"dia": "Semana 4", "ejercicio": "Intensidad máxima: Todos los ejercicios", "series": "5x12"},
+            ]
+        }
+    return None
+
+
+def registrar_sesion(ejercicio, reps):
+    """Guarda una sesión de entrenamiento real y actualiza racha / totales."""
+    hoy = datetime.date.today()
+    DATOS_USUARIO["historial_sesiones"].insert(0, {
+        "fecha": hoy,
+        "ejercicio": ejercicio if ejercicio else "Entrenamiento libre",
+        "reps": reps,
+        "dia_semana": DIAS_SEMANA[hoy.weekday()]
+    })
+    DATOS_USUARIO["reps_totales"] += reps
+    DATOS_USUARIO["total_sesiones"] += 1
+
+    ultima = DATOS_USUARIO["ultima_fecha_entreno"]
+    if ultima is None:
+        DATOS_USUARIO["racha_actual"] = 1
+    else:
+        diferencia = (hoy - ultima).days
+        if diferencia == 0:
+            pass  # ya se entrenó hoy, la racha no cambia
+        elif diferencia == 1:
+            DATOS_USUARIO["racha_actual"] += 1
+        else:
+            DATOS_USUARIO["racha_actual"] = 1
+    DATOS_USUARIO["ultima_fecha_entreno"] = hoy
+
+
+def calcular_mejor_dia():
+    historial = DATOS_USUARIO.get("historial_sesiones", [])
+    if not historial:
+        return "N/A"
+    conteo = Counter(s["dia_semana"] for s in historial)
+    return conteo.most_common(1)[0][0]
+
 
 def animar_boton_en_movimiento(boton, delay=0):
     if getattr(boton, "_animacion_movimiento_activa", False):
@@ -80,7 +155,6 @@ class PantallaBienvenida(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         
-        from kivy.metrics import dp
         from kivy.uix.widget import Widget
         from kivymd.uix.button import MDRoundFlatButton
 
@@ -105,14 +179,21 @@ class PantallaBienvenida(Screen):
             height=dp(18)
         ))
 
-        # Logo principal — fit_mode="contain" asegura que se vea completo
+        # Logo principal — contenedor fijo para que la imagen se vea COMPLETA
+        # y con las proporciones correctas (sin recortes ni deformaciones).
+        contenedor_logo = FloatLayout(
+            size_hint=(1, 0.5),
+            pos_hint={"center_x": 0.5}
+        )
         self.logo = Image(
             source="logo_nuevo.png",
-            size_hint=(1, 0.55),
-            pos_hint={"center_x": 0.5},
-            fit_mode="contain"
+            size_hint=(0.85, 0.9),
+            pos_hint={"center_x": 0.5, "center_y": 0.5},
+            allow_stretch=True,
+            keep_ratio=True
         )
-        box_centro.add_widget(self.logo)
+        contenedor_logo.add_widget(self.logo)
+        box_centro.add_widget(contenedor_logo)
 
         # Spacer flexible
         box_centro.add_widget(Widget(size_hint_y=0.05))
@@ -196,22 +277,16 @@ class PantallaBienvenida(Screen):
         self.manager.current = "registro"
 
     def login_social(self, proveedor):
-        from kivy.clock import Clock
-        # Pre-llenar datos del usuario según proveedor
+        # Guardamos el proveedor elegido y llevamos al usuario a una
+        # pantalla de inicio de sesión antes de continuar con el registro.
+        DATOS_USUARIO["proveedor_login"] = proveedor
         if proveedor == "Google":
-            DATOS_USUARIO["nombre"] = "Usuario Google"
-            DATOS_USUARIO["correo"] = "usuario@gmail.com"
+            DATOS_USUARIO["correo_temp"] = "usuario@gmail.com"
         else:
-            DATOS_USUARIO["nombre"] = "Usuario Apple"
-            DATOS_USUARIO["correo"] = "usuario@icloud.com"
+            DATOS_USUARIO["correo_temp"] = "usuario@icloud.com"
 
-        # Pre-llenar el campo nombre en pantalla registro
-        pantalla_reg = self.manager.get_screen("registro")
-        pantalla_reg.txt_nombre.text = DATOS_USUARIO["nombre"]
-
-        # Navegar a registro
         self.manager.transition.direction = "left"
-        self.manager.current = "registro"
+        self.manager.current = "login_social"
 
     def ir_a_membresias(self):
         self.manager.transition.direction = "left"
@@ -220,6 +295,85 @@ class PantallaBienvenida(Screen):
     def ir_a_perfil(self):
         self.manager.transition.direction = "left"
         self.manager.current = "perfil"
+
+
+# PANTALLA 1.5: INICIO DE SESIÓN (GOOGLE / APPLE)
+class PantallaLoginSocial(Screen):
+    def on_enter(self, *args):
+        proveedor = DATOS_USUARIO.get("proveedor_login", "Google")
+        self.lbl_titulo.text = f"Iniciar sesión con {proveedor}"
+        self.icon_proveedor.icon = "google" if proveedor == "Google" else "apple"
+        self.txt_correo.text = DATOS_USUARIO.get("correo_temp", "")
+        self.txt_clave.text = ""
+        self.lbl_error.text = ""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        layout = FloatLayout()
+        box = BoxLayout(
+            orientation='vertical', padding=dp(30), spacing=dp(18),
+            size_hint=(0.9, None), pos_hint={"center_x": 0.5, "center_y": 0.55}
+        )
+        box.bind(minimum_height=box.setter('height'))
+
+        self.icon_proveedor = MDIconButton(
+            icon="google", icon_size="60sp", pos_hint={"center_x": 0.5},
+            theme_text_color="Custom", text_color=(1, 1, 1, 1)
+        )
+        box.add_widget(self.icon_proveedor)
+
+        self.lbl_titulo = MDLabel(
+            text="Iniciar sesión con Google", halign="center", font_style="H6",
+            bold=True, size_hint_y=None, height=dp(35)
+        )
+        box.add_widget(self.lbl_titulo)
+
+        self.txt_correo = MDTextField(hint_text="Correo electrónico", mode="rectangle", size_hint_y=None, height=dp(50), icon_left="email")
+        self.txt_clave = MDTextField(hint_text="Contraseña", mode="rectangle", password=True, size_hint_y=None, height=dp(50), icon_left="lock")
+        box.add_widget(self.txt_correo)
+        box.add_widget(self.txt_clave)
+
+        self.lbl_error = MDLabel(
+            text="", halign="center", theme_text_color="Custom",
+            text_color=(1, 0.3, 0.3, 1), font_style="Caption", size_hint_y=None, height=dp(20)
+        )
+        box.add_widget(self.lbl_error)
+
+        btn_login = MDFillRoundFlatButton(
+            text="Continuar", size_hint=(1, None), height=dp(50),
+            md_bg_color=(1, 0.2, 0.2, 1), on_release=lambda x: self.iniciar_sesion()
+        )
+        box.add_widget(btn_login)
+
+        layout.add_widget(box)
+
+        btn_back = MDIconButton(
+            icon="arrow-left", md_bg_color=(0.25, 0.25, 0.25, 1),
+            pos_hint={"x": 0.04, "top": 0.96}, on_release=lambda x: self.regresar()
+        )
+        layout.add_widget(btn_back)
+
+        self.add_widget(layout)
+        animar_botones_en_layout(layout)
+
+    def regresar(self):
+        self.manager.transition.direction = "right"
+        self.manager.current = "bienvenida"
+
+    def iniciar_sesion(self):
+        if not self.txt_correo.text or not self.txt_clave.text:
+            self.lbl_error.text = "Completa correo y contraseña para continuar."
+            return
+
+        proveedor = DATOS_USUARIO.get("proveedor_login", "Google")
+        DATOS_USUARIO["nombre"] = f"Usuario {proveedor}"
+        DATOS_USUARIO["correo"] = self.txt_correo.text
+
+        pantalla_reg = self.manager.get_screen("registro")
+        pantalla_reg.txt_nombre.text = DATOS_USUARIO["nombre"]
+
+        self.manager.transition.direction = "left"
+        self.manager.current = "registro"
 
 
 # PANTALLA 2: REGISTRO
@@ -383,9 +537,8 @@ class PantallaEjercicios(Screen):
             self.container_botones.height = 0
             self.container_botones.opacity = 0
         else:
-            from kivy.metrics import dp
             self.lbl_titulo.text = "¿Qué vas a entrenar hoy?"
-            self.container_plan.height = 0
+            self.container_plan.clear_widgets()
             self.container_botones.height = dp(330)
             self.container_botones.opacity = 1
             self.animar_botones_cascada()
@@ -393,50 +546,53 @@ class PantallaEjercicios(Screen):
         self.actualizar_por_membresia()
 
     def actualizar_por_membresia(self):
-        from kivy.metrics import dp
         membresia = DATOS_USUARIO.get("membresia", "Gratis")
 
+        # La cámara con conteo automático de repeticiones es GRATIS para todos.
+        # Quien no paga puede entrenar por su cuenta con total normalidad.
+        self.btn_entrenar.disabled = False
+        self.btn_entrenar.text = "🎥 Iniciar Cámara de Entrenamiento"
+        self.btn_entrenar.md_bg_color = (0.1, 0.6, 0.1, 1)
+        self.btn_entrenar.text_color = (1, 1, 1, 1)
+
         if membresia in ["Premium Mensual", "Premium Anual"]:
-            # 1. Mostrar badge premium en el título:
             self.lbl_titulo.text = "⚡ Entrenamiento Premium"
-
-            # 2. Desbloquear botón de cámara IA (btn_entrenar):
-            self.btn_entrenar.disabled = False
-            self.btn_entrenar.text = "🎥 Iniciar Cámara IA"
-            self.btn_entrenar.md_bg_color = COLOR_AMARILLO
-            self.btn_entrenar.text_color = (0, 0, 0, 1)
-
-            # 3. Mostrar tarjeta de rutinas IA personalizadas:
-            if not hasattr(self, "_card_premium_visible"):
-                self._card_premium_visible = True
-                card_ia = MDCard(
-                    orientation="vertical",
-                    padding=dp(16), spacing=dp(8),
-                    size_hint=(0.95, None), height=dp(90),
-                    pos_hint={"center_x": 0.5},
-                    radius=[15], md_bg_color=[0.05, 0.05, 0.05, 1],
-                    line_color=COLOR_AMARILLO
-                )
-                lbl_ia = MDLabel(
-                    text="✈️ [b]Rutina IA Personalizada activa[/b]\n[size=12sp][color=#aaaaaa]Basada en tu perfil y progreso continuo[/color][/size]",
-                    halign="center", markup=True,
-                    theme_text_color="Custom", text_color=COLOR_AMARILLO
-                )
-                card_ia.add_widget(lbl_ia)
-                self.container_plan.add_widget(card_ia, index=0)
-                if self.container_plan.height < dp(100):
-                    self.container_plan.height += dp(100)
-
-            # 4. Si es anual, añadir badge extra de soporte:
             if membresia == "Premium Anual":
                 self.lbl_titulo.text = "👑 Entrenamiento Premium Anual"
 
+            rutina = DATOS_USUARIO.get("rutina_ia")
+
+            if not hasattr(self, "card_ia") or self.card_ia not in self.container_plan.children:
+                self.card_ia = MDCard(
+                    orientation="vertical", padding=dp(16), spacing=dp(6),
+                    size_hint=(0.95, None), pos_hint={"center_x": 0.5},
+                    radius=[15], md_bg_color=[0.05, 0.05, 0.05, 1], line_color=COLOR_AMARILLO
+                )
+                self.container_plan.add_widget(self.card_ia, index=0)
+
+            self.card_ia.clear_widgets()
+            titulo_rutina = rutina["tipo"] if rutina else "Rutina IA"
+            self.card_ia.add_widget(MDLabel(
+                text=f"🤖 [b]{titulo_rutina} Personalizado[/b]", halign="center", markup=True,
+                theme_text_color="Custom", text_color=COLOR_AMARILLO, size_hint_y=None, height=dp(26)
+            ))
+            alto = dp(26) + dp(32)
+            if rutina:
+                preview = "  •  ".join(f"{d['dia']}: {d['ejercicio']}" for d in rutina["dias"][:2])
+                self.card_ia.add_widget(MDLabel(
+                    text=preview, halign="center", font_style="Caption",
+                    theme_text_color="Custom", text_color=(0.8, 0.8, 0.8, 1), size_hint_y=None, height=dp(20)
+                ))
+                alto += dp(20)
+            self.card_ia.add_widget(MDLabel(
+                text="Ve el detalle completo en tu Perfil", halign="center", font_style="Caption",
+                theme_text_color="Secondary", size_hint_y=None, height=dp(20)
+            ))
+            alto += dp(20)
+            self.card_ia.height = alto
         else:
-            # Plan Gratis: deshabilitar cámara con mensaje
-            self.btn_entrenar.disabled = True
-            self.btn_entrenar.text = "🔒 Cámara IA (Premium)"
-            self.btn_entrenar.md_bg_color = [0.3, 0.3, 0.3, 1]
-            self.btn_entrenar.text_color = (1, 1, 1, 1)
+            if hasattr(self, "card_ia") and self.card_ia in self.container_plan.children:
+                self.container_plan.remove_widget(self.card_ia)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -451,10 +607,10 @@ class PantallaEjercicios(Screen):
         self.lbl_titulo = MDLabel(text="", halign="center", font_style="H6", bold=True, size_hint_y=None, height=35)
         layout_principal.add_widget(self.lbl_titulo)
         
-        self.container_plan = BoxLayout(orientation='vertical', size_hint_y=None, height=0)
+        self.container_plan = BoxLayout(orientation='vertical', size_hint_y=None, spacing=dp(10))
+        self.container_plan.bind(minimum_height=self.container_plan.setter('height'))
         layout_principal.add_widget(self.container_plan)
         
-        from kivy.metrics import dp
         self.container_botones = BoxLayout(orientation='vertical', spacing=dp(15), size_hint_y=None, height=dp(330))
         
         def crear_tarjeta_ejercicio(titulo, desc, img_source, color, callback):
@@ -463,7 +619,6 @@ class PantallaEjercicios(Screen):
             card.add_widget(img)
             text_box = BoxLayout(orientation="vertical", size_hint_x=0.65, spacing=dp(5))
             
-            # Use halign="left" for better alignment in horizontal layout
             lbl_tit = MDLabel(text=titulo, font_style="Subtitle1", bold=True, theme_text_color="Primary", halign="left")
             lbl_desc = MDLabel(text=desc, font_style="Caption", theme_text_color="Secondary", halign="left")
             
@@ -533,7 +688,6 @@ class PantallaEjercicios(Screen):
         card = MDCard(orientation='vertical', padding=15, size_hint=(0.9, None), height=100, pos_hint={"center_x":0.5}, md_bg_color=(0.1, 0.2, 0.15, 1))
         card.add_widget(MDLabel(text=f"Rutina de: {DATOS_USUARIO['ejercicio']}", font_style="H6", halign="center"))
         self.container_plan.add_widget(card)
-        self.container_plan.height = 110
 
     def seleccionar_ejercicio(self, ejercicio, boton_pulsado):
         DATOS_USUARIO["ejercicio"] = ejercicio
@@ -738,6 +892,8 @@ class PantallaEntrenamiento(Screen):
             pass
 
     def terminar(self):
+        # Registramos la sesión real para que Perfil y Progreso reflejen datos verdaderos
+        registrar_sesion(DATOS_USUARIO["ejercicio"], self.contador_reps)
         dialog = MDDialog(
             title="¡Buen Trabajo!",
             text=f"Completaste un total de {self.contador_reps} repeticiones.",
@@ -752,7 +908,7 @@ class PantallaEntrenamiento(Screen):
 
 
 # ==========================================
-# NUEVAS PANTALLAS: PERFIL, PROGRESO, MEMBRESÍAS, PAGO, CONFIRMACIÓN
+# PANTALLAS: PERFIL, PROGRESO, MEMBRESÍAS, PAGO, CONFIRMACIÓN
 # ==========================================
 
 class PantallaPerfil(Screen):
@@ -769,9 +925,12 @@ class PantallaPerfil(Screen):
             self.lbl_membresia.text_color = (0.7, 0.7, 0.7, 1)
             self.box_membresia.line_color = (0.7, 0.7, 0.7, 1)
 
+        # Estadísticas reales
+        self.lbl_sesiones.text = str(DATOS_USUARIO.get("total_sesiones", 0))
+        self.lbl_racha.text = str(DATOS_USUARIO.get("racha_actual", 0))
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        from kivy.metrics import dp
         layout = FloatLayout()
         box = BoxLayout(orientation='vertical', padding=dp(25), spacing=dp(20))
         
@@ -805,11 +964,13 @@ class PantallaPerfil(Screen):
         stats_card = MDCard(orientation='horizontal', padding=dp(15), size_hint_y=None, height=dp(80), md_bg_color=(0.1, 0.1, 0.1, 1), radius=[15], line_color=(0.2, 0.2, 0.2, 1))
         
         stat1 = BoxLayout(orientation='vertical')
-        stat1.add_widget(MDLabel(text="12", halign="center", font_style="H5", text_color=(0, 0.6, 1, 1), theme_text_color="Custom", bold=True))
+        self.lbl_sesiones = MDLabel(text="0", halign="center", font_style="H5", text_color=(0, 0.6, 1, 1), theme_text_color="Custom", bold=True)
+        stat1.add_widget(self.lbl_sesiones)
         stat1.add_widget(MDLabel(text="Sesiones", halign="center", font_style="Caption", theme_text_color="Secondary"))
         
         stat2 = BoxLayout(orientation='vertical')
-        stat2.add_widget(MDLabel(text="5", halign="center", font_style="H5", text_color=(1, 0.4, 0, 1), theme_text_color="Custom", bold=True))
+        self.lbl_racha = MDLabel(text="0", halign="center", font_style="H5", text_color=(1, 0.4, 0, 1), theme_text_color="Custom", bold=True)
+        stat2.add_widget(self.lbl_racha)
         stat2.add_widget(MDLabel(text="Racha (días)", halign="center", font_style="Caption", theme_text_color="Secondary"))
 
         stats_card.add_widget(stat1)
@@ -817,6 +978,7 @@ class PantallaPerfil(Screen):
         box.add_widget(stats_card)
 
         box.add_widget(MDFillRoundFlatButton(text="Ver Mi Progreso", size_hint=(1, None), height=dp(50), md_bg_color=(0.12, 0.12, 0.12, 1), text_color=(1, 1, 1, 1), on_release=lambda x: self.ir_a_progreso()))
+        box.add_widget(MDFillRoundFlatButton(text="Ver Mi Rutina IA", size_hint=(1, None), height=dp(50), md_bg_color=(0.12, 0.12, 0.12, 1), text_color=COLOR_AMARILLO, on_release=lambda x: self.ver_rutina()))
         box.add_widget(MDFillRoundFlatButton(text="Gestionar Membresía", size_hint=(1, None), height=dp(50), md_bg_color=COLOR_AMARILLO, text_color=(0, 0, 0, 1), on_release=lambda x: self.ir_a_membresias()))
         
         box.add_widget(MDLabel(text="", size_hint_y=1))
@@ -837,53 +999,124 @@ class PantallaPerfil(Screen):
         self.manager.transition.direction = "left"
         self.manager.current = "membresias"
 
+    def ver_rutina(self):
+        rutina = DATOS_USUARIO.get("rutina_ia")
+        if not rutina:
+            dialog = MDDialog(
+                title="Sin Rutina IA",
+                text="Activa un plan Premium para desbloquear tu rutina personalizada semanal o mensual.",
+                buttons=[
+                    MDFlatButton(text="Ver Planes", on_release=lambda x: (dialog.dismiss(), self.ir_a_membresias())),
+                    MDFlatButton(text="Cerrar", on_release=lambda x: dialog.dismiss())
+                ]
+            )
+            dialog.open()
+            return
+        detalle = "\n".join(f"{d['dia']}: {d['ejercicio']} — {d['series']}" for d in rutina["dias"])
+        dialog = MDDialog(
+            title=f"{rutina['tipo']} generado por IA",
+            text=f"{rutina['duracion']}\n\n{detalle}",
+            buttons=[MDFlatButton(text="Cerrar", on_release=lambda x: dialog.dismiss())]
+        )
+        dialog.open()
+
+
 class PantallaProgreso(Screen):
+    def on_enter(self, *args):
+        self.actualizar_datos()
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         layout = FloatLayout()
-        box = BoxLayout(orientation='vertical', padding=25, spacing=20)
+        scroll = ScrollView(size_hint=(1, 1))
+        box = BoxLayout(orientation='vertical', padding=dp(25), spacing=dp(20), size_hint_y=None)
+        box.bind(minimum_height=box.setter('height'))
         
-        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=50)
+        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(50))
         btn_back = MDIconButton(icon="arrow-left", on_release=lambda x: self.volver())
         header.add_widget(btn_back)
         header.add_widget(MDLabel(text="Estadísticas", font_style="H5", bold=True))
         box.add_widget(header)
 
-        grid = BoxLayout(orientation='horizontal', size_hint_y=None, height=100, spacing=15)
+        grid = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(100), spacing=dp(15))
         
-        card_reps = MDCard(orientation='vertical', padding=10, md_bg_color=(0.15, 0.15, 0.15, 1), radius=[15])
+        card_reps = MDCard(orientation='vertical', padding=dp(10), md_bg_color=(0.15, 0.15, 0.15, 1), radius=[15])
         card_reps.add_widget(MDIconButton(icon="arm-flex", pos_hint={"center_x": 0.5}, theme_text_color="Custom", text_color=(1, 0.2, 0.2, 1)))
-        card_reps.add_widget(MDLabel(text="345", halign="center", font_style="H5", bold=True))
+        self.lbl_reps_totales = MDLabel(text="0", halign="center", font_style="H5", bold=True)
+        card_reps.add_widget(self.lbl_reps_totales)
         card_reps.add_widget(MDLabel(text="Reps Totales", halign="center", font_style="Caption"))
         
-        card_dias = MDCard(orientation='vertical', padding=10, md_bg_color=(0.15, 0.15, 0.15, 1), radius=[15])
+        card_dias = MDCard(orientation='vertical', padding=dp(10), md_bg_color=(0.15, 0.15, 0.15, 1), radius=[15])
         card_dias.add_widget(MDIconButton(icon="calendar-check", pos_hint={"center_x": 0.5}, theme_text_color="Custom", text_color=(0, 0.8, 0.3, 1)))
-        card_dias.add_widget(MDLabel(text="Lunes", halign="center", font_style="H5", bold=True))
+        self.lbl_mejor_dia = MDLabel(text="N/A", halign="center", font_style="H5", bold=True)
+        card_dias.add_widget(self.lbl_mejor_dia)
         card_dias.add_widget(MDLabel(text="Mejor Día", halign="center", font_style="Caption"))
 
         grid.add_widget(card_reps)
         grid.add_widget(card_dias)
         box.add_widget(grid)
 
-        box.add_widget(MDLabel(text="Últimas Sesiones", font_style="Subtitle1", bold=True, size_hint_y=None, height=30))
-        historial = MDCard(orientation='vertical', padding=15, spacing=10, md_bg_color=(0.1, 0.1, 0.1, 1), radius=[10], size_hint_y=None, height=120)
-        historial.add_widget(MDLabel(text="Hoy: Flexiones - 45 reps", theme_text_color="Secondary"))
-        historial.add_widget(MDLabel(text="Ayer: Sentadillas - 60 reps", theme_text_color="Secondary"))
-        historial.add_widget(MDLabel(text="Hace 3 días: Dominadas - 20 reps", theme_text_color="Secondary"))
-        box.add_widget(historial)
+        box.add_widget(MDLabel(text="Últimas Sesiones", font_style="Subtitle1", bold=True, size_hint_y=None, height=dp(30)))
+        self.container_historial = BoxLayout(orientation='vertical', spacing=dp(4), size_hint_y=None, height=dp(30))
+        box.add_widget(self.container_historial)
 
-        msg = MDCard(md_bg_color=(1, 0.5, 0, 0.2), padding=15, radius=[10], size_hint_y=None, height=80)
-        msg.add_widget(MDLabel(text="¡Estás en el 10% superior de usuarios activos esta semana! Sigue así.", theme_text_color="Custom", text_color=(1, 0.6, 0, 1), halign="center", font_style="Subtitle2"))
-        box.add_widget(msg)
+        self.card_mensaje = MDCard(md_bg_color=(1, 0.5, 0, 0.2), padding=dp(15), radius=[10], size_hint_y=None, height=dp(80))
+        self.lbl_mensaje = MDLabel(text="", theme_text_color="Custom", text_color=(1, 0.6, 0, 1), halign="center", font_style="Subtitle2")
+        self.card_mensaje.add_widget(self.lbl_mensaje)
+        box.add_widget(self.card_mensaje)
 
-        box.add_widget(MDLabel(text="", size_hint_y=1))
-        layout.add_widget(box)
+        box.add_widget(MDLabel(text="", size_hint_y=None, height=dp(20)))
+        scroll.add_widget(box)
+        layout.add_widget(scroll)
         self.add_widget(layout)
         animar_botones_en_layout(layout)
+
+    def actualizar_datos(self):
+        self.lbl_reps_totales.text = str(DATOS_USUARIO.get("reps_totales", 0))
+        self.lbl_mejor_dia.text = calcular_mejor_dia()
+
+        self.container_historial.clear_widgets()
+        historial = DATOS_USUARIO.get("historial_sesiones", [])
+
+        if not historial:
+            self.container_historial.add_widget(MDLabel(
+                text="Aún no tienes sesiones registradas. ¡Empieza a entrenar!",
+                theme_text_color="Secondary", font_style="Caption",
+                size_hint_y=None, height=dp(40)
+            ))
+            self.container_historial.height = dp(40)
+        else:
+            hoy = datetime.date.today()
+            visibles = historial[:5]
+            for sesion in visibles:
+                fecha = sesion["fecha"]
+                if fecha == hoy:
+                    etiqueta = "Hoy"
+                elif fecha == hoy - datetime.timedelta(days=1):
+                    etiqueta = "Ayer"
+                else:
+                    dias = (hoy - fecha).days
+                    etiqueta = f"Hace {dias} días"
+                self.container_historial.add_widget(MDLabel(
+                    text=f"{etiqueta}: {sesion['ejercicio']} - {sesion['reps']} reps",
+                    theme_text_color="Secondary", font_style="Body2",
+                    size_hint_y=None, height=dp(25)
+                ))
+            self.container_historial.height = dp(25) * len(visibles)
+
+        total = DATOS_USUARIO.get("total_sesiones", 0)
+        racha = DATOS_USUARIO.get("racha_actual", 0)
+        if total == 0:
+            self.lbl_mensaje.text = "Realiza tu primer entrenamiento con la cámara IA para empezar a ver tu progreso."
+        elif racha >= 3:
+            self.lbl_mensaje.text = f"¡Llevas {racha} días seguidos entrenando! Sigue así."
+        else:
+            self.lbl_mensaje.text = f"Ya llevas {total} sesiones completadas y {DATOS_USUARIO.get('reps_totales', 0)} repeticiones en total. ¡Vas muy bien!"
 
     def volver(self):
         self.manager.transition.direction = "right"
         self.manager.current = "perfil"
+
 
 class PantallaMembresias(Screen):
     def on_enter(self, *args):
@@ -911,7 +1144,6 @@ class PantallaMembresias(Screen):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        from kivy.metrics import dp
         layout = FloatLayout()
         scroll = ScrollView(size_hint=(1, 1))
         box = BoxLayout(orientation='vertical', padding=dp(20), spacing=dp(15), size_hint_y=None)
@@ -932,7 +1164,7 @@ class PantallaMembresias(Screen):
         title_box.add_widget(MDLabel(text="$0.00 / mes", font_style="Caption", theme_text_color="Secondary"))
         row1.add_widget(title_box)
         self.card_gratis.add_widget(row1)
-        self.card_gratis.add_widget(MDLabel(text="3 Ejercicios básicos • Historial limitado • Sin rutinas IA", font_style="Caption", theme_text_color="Secondary"))
+        self.card_gratis.add_widget(MDLabel(text="Cámara IA gratis para contar tus repeticiones • Historial limitado • Sin rutinas IA", font_style="Caption", theme_text_color="Secondary"))
         self.btn_gratis = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=dp(45), md_bg_color=(0.2,0.2,0.2,1), text_color=(1,1,1,1), on_release=lambda x: self.seleccionar_plan("Gratis", 0))
         self.card_gratis.add_widget(self.btn_gratis)
         box.add_widget(self.card_gratis)
@@ -946,7 +1178,7 @@ class PantallaMembresias(Screen):
         title_box2.add_widget(MDLabel(text="$9.99 / mes", font_style="Caption", theme_text_color="Secondary"))
         row2.add_widget(title_box2)
         self.card_mensual.add_widget(row2)
-        self.card_mensual.add_widget(MDLabel(text="Todos los ejercicios • Historial ilimitado • Cámara IA • Rutinas personalizadas", font_style="Caption", theme_text_color="Secondary"))
+        self.card_mensual.add_widget(MDLabel(text="Rutina IA semanal personalizada • Historial ilimitado • Todos los ejercicios", font_style="Caption", theme_text_color="Secondary"))
         self.btn_mensual = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=dp(45), md_bg_color=COLOR_AMARILLO, text_color=(0,0,0,1), on_release=lambda x: self.seleccionar_plan("Premium Mensual", 9.99))
         self.card_mensual.add_widget(self.btn_mensual)
         box.add_widget(self.card_mensual)
@@ -966,7 +1198,7 @@ class PantallaMembresias(Screen):
         title_box3.add_widget(MDLabel(text="$79.99 / año [color=#00cc44]Ahorra 33%[/color]", markup=True, font_style="Caption", theme_text_color="Secondary"))
         row3.add_widget(title_box3)
         self.card_anual.add_widget(row3)
-        self.card_anual.add_widget(MDLabel(text="Todo lo mensual • Soporte prioritario • Acceso anticipado", font_style="Caption", theme_text_color="Secondary"))
+        self.card_anual.add_widget(MDLabel(text="Rutina IA mensual de 4 semanas • Soporte prioritario • Acceso anticipado", font_style="Caption", theme_text_color="Secondary"))
         self.btn_anual = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=dp(45), md_bg_color=COLOR_AMARILLO, text_color=(0,0,0,1), on_release=lambda x: self.seleccionar_plan("Premium Anual", 79.99))
         self.card_anual.add_widget(self.btn_anual)
         box.add_widget(self.card_anual)
@@ -984,8 +1216,9 @@ class PantallaMembresias(Screen):
         if plan == "Gratis":
             DATOS_USUARIO["membresia"] = "Gratis"
             DATOS_USUARIO["membresia_activa"] = False
+            DATOS_USUARIO["rutina_ia"] = None
             self.actualizar_ui()
-            dialog = MDDialog(title="Plan Actualizado", text="Has vuelto al plan Gratis.", buttons=[MDFlatButton(text="OK", on_release=lambda x: dialog.dismiss())])
+            dialog = MDDialog(title="Plan Actualizado", text="Has vuelto al plan Gratis. La cámara IA sigue disponible para ti sin costo.", buttons=[MDFlatButton(text="OK", on_release=lambda x: dialog.dismiss())])
             dialog.open()
         else:
             DATOS_USUARIO["plan_temp"] = plan
@@ -1005,7 +1238,6 @@ class PantallaPago(Screen):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        from kivy.metrics import dp
         layout = FloatLayout()
         box = BoxLayout(orientation='vertical', padding=dp(25), spacing=dp(15))
         
@@ -1068,8 +1300,12 @@ class PantallaPago(Screen):
             dialog.open()
             return
         
-        DATOS_USUARIO["membresia"] = DATOS_USUARIO.get("plan_temp", "Premium")
+        plan = DATOS_USUARIO.get("plan_temp", "Premium")
+        DATOS_USUARIO["membresia"] = plan
         DATOS_USUARIO["membresia_activa"] = True
+        # Al pagar, la IA genera de inmediato el plan de rutinas (semanal o mensual)
+        # correspondiente al periodo que se está pagando.
+        DATOS_USUARIO["rutina_ia"] = generar_rutina_ia(plan)
         self.manager.transition.direction = "left"
         self.manager.current = "confirmacion"
 
@@ -1077,25 +1313,29 @@ class PantallaConfirmacion(Screen):
     def on_enter(self, *args):
         self.lbl_plan.text = f"Plan Activado: {DATOS_USUARIO['membresia']}"
         self.animar_check()
+        self.mostrar_rutina_ia()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        from kivy.metrics import dp
         layout = FloatLayout()
-        box = BoxLayout(orientation='vertical', padding=dp(30), spacing=dp(20))
+        scroll = ScrollView(size_hint=(1, 1))
+        box = BoxLayout(orientation='vertical', padding=dp(30), spacing=dp(15), size_hint_y=None)
+        box.bind(minimum_height=box.setter('height'))
         
-        box.add_widget(MDLabel(text="", size_hint_y=0.1))
+        box.add_widget(MDLabel(text="", size_hint_y=None, height=dp(10)))
 
         self.icon_check = MDIconButton(
             icon="check-circle-outline", 
             icon_size="100sp", 
             theme_text_color="Custom", 
             text_color=(0, 0.8, 0.3, 1),
-            pos_hint={"center_x": 0.5}
+            pos_hint={"center_x": 0.5},
+            size_hint_y=None, height=dp(100),
+            opacity=0
         )
         box.add_widget(self.icon_check)
 
-        box.add_widget(MDLabel(text="¡Pago Exitoso!", halign="center", font_style="H4", bold=True, text_color=COLOR_AMARILLO, theme_text_color="Custom"))
+        box.add_widget(MDLabel(text="¡Pago Exitoso!", halign="center", font_style="H4", bold=True, text_color=COLOR_AMARILLO, theme_text_color="Custom", size_hint_y=None, height=dp(45)))
 
         self.card_plan = MDCard(orientation='vertical', size_hint_y=None, height=dp(60), padding=dp(10), md_bg_color=(0.1, 0.1, 0.05, 1), radius=[10])
         self.lbl_plan = MDLabel(text="Plan Activado: -", halign="center", font_style="H6", bold=True)
@@ -1109,7 +1349,7 @@ class PantallaConfirmacion(Screen):
             md_bg_color=(0.1, 0.1, 0.1, 1),
             radius=[15],
             size_hint_y=None,
-            height=dp(130),
+            height=dp(110),
             line_color=(0.2, 0.3, 0.2, 1)
         )
         card_beneficios.add_widget(MDLabel(
@@ -1117,31 +1357,63 @@ class PantallaConfirmacion(Screen):
             font_style="Subtitle2",
             bold=True,
             theme_text_color="Custom",
-            text_color=(0, 0.8, 0.3, 1)
+            text_color=(0, 0.8, 0.3, 1),
+            size_hint_y=None, height=dp(25)
         ))
         
         self.lbl_beneficios = MDLabel(
-            text="[color=#00cc44]✓[/color] Cámara IA activa\n[color=#00cc44]✓[/color] Rutinas personalizadas\n[color=#00cc44]✓[/color] Historial ilimitado",
+            text="[color=#00cc44]✓[/color] Rutina IA personalizada\n[color=#00cc44]✓[/color] Historial ilimitado\n[color=#00cc44]✓[/color] Cámara IA (también gratis para todos)",
             markup=True,
             font_style="Caption"
         )
         card_beneficios.add_widget(self.lbl_beneficios)
         box.add_widget(card_beneficios)
 
-        box.add_widget(MDLabel(text="Gracias por confiar en FLEX-REX.\nDisfruta de tus nuevos beneficios premium.", halign="center", font_style="Caption", theme_text_color="Secondary"))
+        # Contenedor dinámico donde se muestra la rutina generada por la IA
+        self.container_rutina = BoxLayout(orientation='vertical', spacing=dp(6), size_hint_y=None, height=0)
+        box.add_widget(self.container_rutina)
 
-        box.add_widget(MDLabel(text="", size_hint_y=0.1))
+        box.add_widget(MDLabel(text="Gracias por confiar en FLEX-REX.\nDisfruta de tus nuevos beneficios premium.", halign="center", font_style="Caption", theme_text_color="Secondary", size_hint_y=None, height=dp(40)))
 
         btn_comenzar = MDFillRoundFlatButton(text="Comenzar a Entrenar", size_hint=(1, None), height=dp(50), md_bg_color=COLOR_AMARILLO, text_color=(0,0,0,1), on_release=lambda x: self.ir_inicio())
         box.add_widget(btn_comenzar)
 
-        layout.add_widget(box)
+        box.add_widget(MDLabel(text="", size_hint_y=None, height=dp(20)))
+
+        scroll.add_widget(box)
+        layout.add_widget(scroll)
         self.add_widget(layout)
         animar_botones_en_layout(layout)
 
+    def mostrar_rutina_ia(self):
+        self.container_rutina.clear_widgets()
+        rutina = DATOS_USUARIO.get("rutina_ia")
+        if not rutina:
+            self.container_rutina.height = 0
+            return
+
+        card = MDCard(orientation='vertical', padding=dp(15), spacing=dp(6), md_bg_color=(0.08, 0.08, 0.12, 1), radius=[15], line_color=COLOR_AMARILLO, size_hint_y=None)
+        card.add_widget(MDLabel(text=f"🤖 {rutina['tipo']} generado por IA", font_style="Subtitle1", bold=True, theme_text_color="Custom", text_color=COLOR_AMARILLO, size_hint_y=None, height=dp(28)))
+        card.add_widget(MDLabel(text=rutina['duracion'], font_style="Caption", theme_text_color="Secondary", size_hint_y=None, height=dp(30)))
+        
+        alto_card = dp(28) + dp(30) + dp(30)
+        for d in rutina["dias"]:
+            card.add_widget(MDLabel(
+                text=f"[b]{d['dia']}[/b]: {d['ejercicio']} — {d['series']}",
+                markup=True, font_style="Body2", size_hint_y=None, height=dp(24)
+            ))
+            alto_card += dp(24)
+        card.height = alto_card
+        self.container_rutina.add_widget(card)
+        self.container_rutina.height = alto_card
+
     def animar_check(self):
-        self.icon_check.icon_size = "10sp"
-        anim = Animation(icon_size="100sp", duration=0.6, t='out_bounce')
+        # NOTA: "icon_size" es una propiedad de texto (ej. "100sp"), no numérica.
+        # Animar directamente ese tipo de propiedad hace que Kivy lance una
+        # excepción no controlada y cierre la app. Usamos "opacity" (numérica)
+        # para lograr un efecto de aparición seguro y equivalente.
+        self.icon_check.opacity = 0
+        anim = Animation(opacity=1, duration=0.5, t='out_bounce')
         anim.start(self.icon_check)
 
     def ir_inicio(self):
@@ -1156,7 +1428,9 @@ class FlexRexApp(MDApp):
         
         sm = ScreenManager()
         sm.add_widget(PantallaBienvenida(name='bienvenida'))
+        sm.add_widget(PantallaLoginSocial(name='login_social'))
         sm.add_widget(PantallaRegistro(name='registro'))
+        sm.add_widget(PantallaSugerenciaPlan(name='sugerencia'))
         sm.add_widget(PantallaEjercicios(name='ejercicios'))
         sm.add_widget(PantallaEntrenamiento(name='entrenamiento_activo'))
         sm.add_widget(PantallaPerfil(name='perfil'))
