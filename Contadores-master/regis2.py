@@ -80,86 +80,136 @@ class PantallaBienvenida(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         
+        from kivy.metrics import dp
+        from kivy.uix.widget import Widget
+        from kivymd.uix.button import MDRoundFlatButton
+
         layout_pantalla = FloatLayout()
-        
-        # Imagen de fondo a pantalla completa
-        ruta_manual = "logo_cropped.png"
-        self.logo = Image(
-            source=ruta_manual, 
-            size_hint=(1, 1),
+
+        box_centro = BoxLayout(
+            orientation='vertical',
+            size_hint=(0.95, 0.95),
             pos_hint={"center_x": 0.5, "center_y": 0.5},
+            padding=[dp(10), dp(20), dp(10), dp(20)],
+            spacing=dp(14)
+        )
+
+        # Texto superior
+        box_centro.add_widget(MDLabel(
+            text="YOUR FITNESS JOURNEY STARTS HERE",
+            halign="center",
+            font_style="Caption",
+            theme_text_color="Custom",
+            text_color=(1, 0.3, 0.3, 1),
+            size_hint_y=None,
+            height=dp(18)
+        ))
+
+        # Logo principal — fit_mode="contain" asegura que se vea completo
+        self.logo = Image(
+            source="logo_nuevo.png",
+            size_hint=(1, 0.55),
+            pos_hint={"center_x": 0.5},
             fit_mode="contain"
         )
-        layout_pantalla.add_widget(self.logo)
-        
-        # Overlay oscuro semitransparente para legibilidad
-        from kivy.uix.widget import Widget
-        from kivy.graphics import Color, Rectangle
-        overlay = Widget(size_hint=(1, 1))
-        with overlay.canvas:
-            Color(0, 0, 0, 0.4)
-            self.overlay_rect = Rectangle(pos=overlay.pos, size=overlay.size)
-        overlay.bind(pos=lambda w, p: setattr(self.overlay_rect, 'pos', p),
-                     size=lambda w, s: setattr(self.overlay_rect, 'size', s))
-        layout_pantalla.add_widget(overlay)
-        
-        # Título FLEX-REX en la parte superior
-        layout_pantalla.add_widget(MDLabel(
-            text="FLEX-REX", halign="center", font_style="H3", bold=True,
-            theme_text_color="Custom", text_color=(1, 1, 1, 1),
-            size_hint=(1, None), height=50,
-            pos_hint={"center_x": 0.5, "top": 0.92}
-        ))
-        layout_pantalla.add_widget(MDLabel(
-            text="Tu entrenador personal dinámico", halign="center", font_style="Subtitle1",
-            theme_text_color="Custom", text_color=(0.85, 0.85, 0.85, 1),
-            size_hint=(1, None), height=30,
-            pos_hint={"center_x": 0.5, "top": 0.85}
-        ))
-        
-        # Botón "Comenzar Ahora" grande y centrado abajo
-        self.btn_comenzar = MDFillRoundFlatButton(
-            text="Comenzar Ahora", 
-            pos_hint={"center_x": 0.5, "center_y": 0.18},
-            size_hint=(0.8, None), height=55,
-            md_bg_color=(1, 0.2, 0.2, 1), 
+        box_centro.add_widget(self.logo)
+
+        # Spacer flexible
+        box_centro.add_widget(Widget(size_hint_y=0.05))
+
+        # Botón GET STARTED
+        self.btn_comenzar = MDRoundFlatButton(
+            text="GET STARTED",
+            pos_hint={"center_x": 0.5},
+            size_hint=(0.85, None), height=dp(50),
+            line_color=(1, 0.2, 0.2, 1),
+            text_color=(1, 0.2, 0.2, 1),
             font_size="18sp",
             on_release=lambda x: self.ir_a_registro()
         )
-        layout_pantalla.add_widget(self.btn_comenzar)
+        box_centro.add_widget(self.btn_comenzar)
         self.animar_boton_pulso()
-        
-        # Botón "Ver Planes Premium" con recuadro/borde
-        btn_planes = MDFillRoundFlatButton(
-            text="Ver Planes Premium",
-            pos_hint={"center_x": 0.5, "center_y": 0.08},
-            size_hint=(0.8, None), height=48,
-            md_bg_color=COLOR_AMARILLO,
-            text_color=COLOR_BLANCO,
-            font_size="16sp",
-            on_release=lambda x: self.ir_a_membresias()
+
+        # Separador
+        box_centro.add_widget(Widget(size_hint_y=None, height=dp(6)))
+
+        # Fila de login social
+        login_row = BoxLayout(
+            orientation='horizontal',
+            size_hint=(1, None), height=dp(44),
+            spacing=dp(10)
         )
-        layout_pantalla.add_widget(btn_planes)
-        
-        # Botón perfil
+
+        # Botón LOGIN WITH GOOGLE
+        btn_google = MDFlatButton(
+            text="  LOGIN WITH GOOGLE",
+            size_hint=(0.5, 1),
+            theme_text_color="Custom",
+            text_color=(1, 1, 1, 1),
+            on_release=lambda x: self.login_social("Google")
+        )
+        btn_google.add_widget(MDIconButton(
+            icon="google",
+            theme_text_color="Custom",
+            text_color=(1, 0.2, 0.2, 1),
+            size_hint=(None, 1), width=dp(32)
+        ))
+
+        # Botón LOGIN WITH APPLE
+        btn_apple = MDFlatButton(
+            text="  LOGIN WITH APPLE",
+            size_hint=(0.5, 1),
+            theme_text_color="Custom",
+            text_color=(1, 1, 1, 1),
+            on_release=lambda x: self.login_social("Apple")
+        )
+        btn_apple.add_widget(MDIconButton(
+            icon="apple",
+            theme_text_color="Custom",
+            text_color=(1, 0.2, 0.2, 1),
+            size_hint=(None, 1), width=dp(32)
+        ))
+
+        login_row.add_widget(btn_google)
+        login_row.add_widget(btn_apple)
+        box_centro.add_widget(login_row)
+
+        layout_pantalla.add_widget(box_centro)
+
+        # Botón perfil flotante (esquina superior derecha)
         btn_perfil = MDIconButton(
-            icon="account-circle", 
-            pos_hint={"right": 0.95, "top": 0.98},
-            theme_text_color="Custom", text_color=(1, 1, 1, 1),
+            icon="account-circle",
+            pos_hint={"right": 0.97, "top": 0.97},
+            theme_text_color="Custom", text_color=(0.6, 0.6, 0.6, 1),
             on_release=lambda x: self.ir_a_perfil()
         )
         layout_pantalla.add_widget(btn_perfil)
-        
+
         self.add_widget(layout_pantalla)
         animar_botones_en_layout(layout_pantalla)
-
-    def animar_logo_dinamico(self):
-        pass  # Logo is now full-screen background, no animation needed
 
     def animar_boton_pulso(self):
         animar_boton_en_movimiento(self.btn_comenzar)
 
     def ir_a_registro(self):
+        self.manager.transition.direction = "left"
+        self.manager.current = "registro"
+
+    def login_social(self, proveedor):
+        from kivy.clock import Clock
+        # Pre-llenar datos del usuario según proveedor
+        if proveedor == "Google":
+            DATOS_USUARIO["nombre"] = "Usuario Google"
+            DATOS_USUARIO["correo"] = "usuario@gmail.com"
+        else:
+            DATOS_USUARIO["nombre"] = "Usuario Apple"
+            DATOS_USUARIO["correo"] = "usuario@icloud.com"
+
+        # Pre-llenar el campo nombre en pantalla registro
+        pantalla_reg = self.manager.get_screen("registro")
+        pantalla_reg.txt_nombre.text = DATOS_USUARIO["nombre"]
+
+        # Navegar a registro
         self.manager.transition.direction = "left"
         self.manager.current = "registro"
 
@@ -333,11 +383,60 @@ class PantallaEjercicios(Screen):
             self.container_botones.height = 0
             self.container_botones.opacity = 0
         else:
+            from kivy.metrics import dp
             self.lbl_titulo.text = "¿Qué vas a entrenar hoy?"
             self.container_plan.height = 0
-            self.container_botones.height = 220
+            self.container_botones.height = dp(330)
             self.container_botones.opacity = 1
             self.animar_botones_cascada()
+        
+        self.actualizar_por_membresia()
+
+    def actualizar_por_membresia(self):
+        from kivy.metrics import dp
+        membresia = DATOS_USUARIO.get("membresia", "Gratis")
+
+        if membresia in ["Premium Mensual", "Premium Anual"]:
+            # 1. Mostrar badge premium en el título:
+            self.lbl_titulo.text = "⚡ Entrenamiento Premium"
+
+            # 2. Desbloquear botón de cámara IA (btn_entrenar):
+            self.btn_entrenar.disabled = False
+            self.btn_entrenar.text = "🎥 Iniciar Cámara IA"
+            self.btn_entrenar.md_bg_color = COLOR_AMARILLO
+            self.btn_entrenar.text_color = (0, 0, 0, 1)
+
+            # 3. Mostrar tarjeta de rutinas IA personalizadas:
+            if not hasattr(self, "_card_premium_visible"):
+                self._card_premium_visible = True
+                card_ia = MDCard(
+                    orientation="vertical",
+                    padding=dp(16), spacing=dp(8),
+                    size_hint=(0.95, None), height=dp(90),
+                    pos_hint={"center_x": 0.5},
+                    radius=[15], md_bg_color=[0.05, 0.05, 0.05, 1],
+                    line_color=COLOR_AMARILLO
+                )
+                lbl_ia = MDLabel(
+                    text="✈️ [b]Rutina IA Personalizada activa[/b]\n[size=12sp][color=#aaaaaa]Basada en tu perfil y progreso continuo[/color][/size]",
+                    halign="center", markup=True,
+                    theme_text_color="Custom", text_color=COLOR_AMARILLO
+                )
+                card_ia.add_widget(lbl_ia)
+                self.container_plan.add_widget(card_ia, index=0)
+                if self.container_plan.height < dp(100):
+                    self.container_plan.height += dp(100)
+
+            # 4. Si es anual, añadir badge extra de soporte:
+            if membresia == "Premium Anual":
+                self.lbl_titulo.text = "👑 Entrenamiento Premium Anual"
+
+        else:
+            # Plan Gratis: deshabilitar cámara con mensaje
+            self.btn_entrenar.disabled = True
+            self.btn_entrenar.text = "🔒 Cámara IA (Premium)"
+            self.btn_entrenar.md_bg_color = [0.3, 0.3, 0.3, 1]
+            self.btn_entrenar.text_color = (1, 1, 1, 1)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -355,15 +454,21 @@ class PantallaEjercicios(Screen):
         self.container_plan = BoxLayout(orientation='vertical', size_hint_y=None, height=0)
         layout_principal.add_widget(self.container_plan)
         
-        self.container_botones = GridLayout(cols=3, spacing=15, size_hint_y=None, height=180)
+        from kivy.metrics import dp
+        self.container_botones = BoxLayout(orientation='vertical', spacing=dp(15), size_hint_y=None, height=dp(330))
         
         def crear_tarjeta_ejercicio(titulo, desc, img_source, color, callback):
-            card = MDCard(orientation="vertical", padding=10, spacing=10, size_hint_y=None, height=180, md_bg_color=(0.15, 0.15, 0.15, 1), radius=[20])
-            img = Image(source=img_source, allow_stretch=True, size_hint_y=0.6)
+            card = MDCard(orientation="horizontal", padding=dp(15), spacing=dp(15), size_hint_y=None, height=dp(100), md_bg_color=(0.15, 0.15, 0.15, 1), radius=[20], line_color=(0.2, 0.2, 0.2, 1))
+            img = Image(source=img_source, allow_stretch=True, size_hint_x=0.35, keep_ratio=True)
             card.add_widget(img)
-            text_box = BoxLayout(orientation="vertical", size_hint_y=0.4)
-            text_box.add_widget(MDLabel(text=titulo, font_style="Subtitle2", bold=True, theme_text_color="Primary", halign="center"))
-            text_box.add_widget(MDLabel(text=desc, font_style="Caption", theme_text_color="Secondary", halign="center"))
+            text_box = BoxLayout(orientation="vertical", size_hint_x=0.65, spacing=dp(5))
+            
+            # Use halign="left" for better alignment in horizontal layout
+            lbl_tit = MDLabel(text=titulo, font_style="Subtitle1", bold=True, theme_text_color="Primary", halign="left")
+            lbl_desc = MDLabel(text=desc, font_style="Caption", theme_text_color="Secondary", halign="left")
+            
+            text_box.add_widget(lbl_tit)
+            text_box.add_widget(lbl_desc)
             card.add_widget(text_box)
             card.bind(on_release=lambda x: callback(titulo, card))
             return card
@@ -371,6 +476,7 @@ class PantallaEjercicios(Screen):
         self.btn_dominadas = crear_tarjeta_ejercicio("Dominadas", "Espalda", "img_dominadas.png", (0, 0.8, 1, 1), self.seleccionar_ejercicio)
         self.btn_flexiones = crear_tarjeta_ejercicio("Flexiones", "Pecho", "img_flexiones.png", (1, 0.5, 0, 1), self.seleccionar_ejercicio)
         self.btn_sentadillas = crear_tarjeta_ejercicio("Sentadillas", "Piernas", "img_sentadillas.png", (0.2, 0.8, 0.2, 1), self.seleccionar_ejercicio)
+        
         animar_boton_en_movimiento(self.btn_dominadas)
         animar_boton_en_movimiento(self.btn_flexiones, 0.08)
         animar_boton_en_movimiento(self.btn_sentadillas, 0.16)
@@ -651,49 +757,67 @@ class PantallaEntrenamiento(Screen):
 
 class PantallaPerfil(Screen):
     def on_enter(self, *args):
-        self.lbl_nombre.text = DATOS_USUARIO["nombre"] if DATOS_USUARIO["nombre"] else "Usuario"
+        self.lbl_nombre.text = DATOS_USUARIO["nombre"] if DATOS_USUARIO["nombre"] else "Anónimo"
         self.lbl_detalles.text = f"{DATOS_USUARIO['edad']} años | {DATOS_USUARIO['peso']} kg | {DATOS_USUARIO['altura']} cm"
-        self.lbl_membresia.text = f"Membresía: {DATOS_USUARIO['membresia']}"
-        self.lbl_membresia.text_color = (1, 0.84, 0, 1) if DATOS_USUARIO["membresia_activa"] else (0.7, 0.7, 0.7, 1)
+        
+        membresia = DATOS_USUARIO.get("membresia", "Gratis")
+        self.lbl_membresia.text = f"Membresía: {membresia}"
+        if membresia != "Gratis":
+            self.lbl_membresia.text_color = COLOR_AMARILLO
+            self.box_membresia.line_color = COLOR_AMARILLO
+        else:
+            self.lbl_membresia.text_color = (0.7, 0.7, 0.7, 1)
+            self.box_membresia.line_color = (0.7, 0.7, 0.7, 1)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        from kivy.metrics import dp
         layout = FloatLayout()
-        box = BoxLayout(orientation='vertical', padding=25, spacing=20)
+        box = BoxLayout(orientation='vertical', padding=dp(25), spacing=dp(20))
         
-        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=50)
+        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(50))
         btn_back = MDIconButton(icon="arrow-left", on_release=lambda x: self.volver())
         header.add_widget(btn_back)
-        header.add_widget(MDLabel(text="Mi Perfil", font_style="H5", bold=True))
+        header.add_widget(MDLabel(text="Mi Perfil", font_style="H5", bold=True, text_color=COLOR_AMARILLO, theme_text_color="Custom"))
         box.add_widget(header)
 
-        avatar_box = BoxLayout(orientation='vertical', size_hint_y=None, height=150, spacing=10)
-        avatar_box.add_widget(MDIconButton(icon="account-circle", icon_size="80sp", pos_hint={"center_x": 0.5}, theme_text_color="Custom", text_color=(1, 0.2, 0.2, 1)))
-        self.lbl_nombre = MDLabel(text="Usuario", halign="center", font_style="H5", bold=True)
-        self.lbl_detalles = MDLabel(text="-", halign="center", font_style="Subtitle1", theme_text_color="Secondary")
-        self.lbl_membresia = MDLabel(text="Membresía: Gratis", halign="center", font_style="Subtitle2", theme_text_color="Custom", text_color=(0.7, 0.7, 0.7, 1))
+        avatar_box = BoxLayout(orientation='vertical', size_hint_y=None, height=dp(200), spacing=dp(10))
+        avatar_box.add_widget(MDIconButton(icon="account-circle", icon_size="80sp", pos_hint={"center_x": 0.5}, theme_text_color="Custom", text_color=(0.8, 0.1, 0.1, 1)))
+        self.lbl_nombre = MDLabel(text="Anónimo", halign="center", font_style="H5", bold=True)
+        self.lbl_detalles = MDLabel(text="-", halign="center", font_style="Subtitle2", theme_text_color="Secondary")
+        
+        self.box_membresia = MDCard(
+            size_hint=(None, None), size=(dp(240), dp(35)),
+            pos_hint={"center_x": 0.5}, radius=[18],
+            md_bg_color=(0, 0, 0, 1), line_color=COLOR_AMARILLO
+        )
+        self.lbl_membresia = MDLabel(
+            text="Membresía: Gratis", halign="center", font_style="Subtitle2", 
+            theme_text_color="Custom", text_color=(0.7, 0.7, 0.7, 1)
+        )
+        self.box_membresia.add_widget(self.lbl_membresia)
         
         avatar_box.add_widget(self.lbl_nombre)
         avatar_box.add_widget(self.lbl_detalles)
-        avatar_box.add_widget(self.lbl_membresia)
+        avatar_box.add_widget(self.box_membresia)
         box.add_widget(avatar_box)
 
-        stats_card = MDCard(orientation='horizontal', padding=15, size_hint_y=None, height=80, md_bg_color=(0.15, 0.15, 0.15, 1), radius=[15])
+        stats_card = MDCard(orientation='horizontal', padding=dp(15), size_hint_y=None, height=dp(80), md_bg_color=(0.1, 0.1, 0.1, 1), radius=[15], line_color=(0.2, 0.2, 0.2, 1))
         
         stat1 = BoxLayout(orientation='vertical')
-        stat1.add_widget(MDLabel(text="12", halign="center", font_style="H6", text_color=(0, 0.8, 1, 1), theme_text_color="Custom"))
-        stat1.add_widget(MDLabel(text="Sesiones", halign="center", font_style="Caption"))
+        stat1.add_widget(MDLabel(text="12", halign="center", font_style="H5", text_color=(0, 0.6, 1, 1), theme_text_color="Custom", bold=True))
+        stat1.add_widget(MDLabel(text="Sesiones", halign="center", font_style="Caption", theme_text_color="Secondary"))
         
         stat2 = BoxLayout(orientation='vertical')
-        stat2.add_widget(MDLabel(text="5", halign="center", font_style="H6", text_color=(1, 0.5, 0, 1), theme_text_color="Custom"))
-        stat2.add_widget(MDLabel(text="Racha (días)", halign="center", font_style="Caption"))
+        stat2.add_widget(MDLabel(text="5", halign="center", font_style="H5", text_color=(1, 0.4, 0, 1), theme_text_color="Custom", bold=True))
+        stat2.add_widget(MDLabel(text="Racha (días)", halign="center", font_style="Caption", theme_text_color="Secondary"))
 
         stats_card.add_widget(stat1)
         stats_card.add_widget(stat2)
         box.add_widget(stats_card)
 
-        box.add_widget(MDFillRoundFlatButton(text="Ver Mi Progreso", size_hint=(1, None), height=50, md_bg_color=(0.2, 0.2, 0.2, 1), on_release=lambda x: self.ir_a_progreso()))
-        box.add_widget(MDFillRoundFlatButton(text="Gestionar Membresía", size_hint=(1, None), height=50, md_bg_color=(1, 0.84, 0, 1), text_color=(0, 0, 0, 1), on_release=lambda x: self.ir_a_membresias()))
+        box.add_widget(MDFillRoundFlatButton(text="Ver Mi Progreso", size_hint=(1, None), height=dp(50), md_bg_color=(0.12, 0.12, 0.12, 1), text_color=(1, 1, 1, 1), on_release=lambda x: self.ir_a_progreso()))
+        box.add_widget(MDFillRoundFlatButton(text="Gestionar Membresía", size_hint=(1, None), height=dp(50), md_bg_color=COLOR_AMARILLO, text_color=(0, 0, 0, 1), on_release=lambda x: self.ir_a_membresias()))
         
         box.add_widget(MDLabel(text="", size_hint_y=1))
         
@@ -766,70 +890,85 @@ class PantallaMembresias(Screen):
         self.actualizar_ui()
 
     def actualizar_ui(self):
-        self.card_gratis.md_bg_color = (0.15, 0.15, 0.15, 1)
-        self.card_mensual.md_bg_color = (0.15, 0.15, 0.25, 1)
-        self.card_anual.md_bg_color = (0.25, 0.2, 0.1, 1)
+        self.card_gratis.line_color = (0.2, 0.2, 0.2, 1)
+        self.card_mensual.line_color = (0.2, 0.2, 0.2, 1)
+        self.card_anual.line_color = (0.2, 0.2, 0.2, 1)
         
         self.btn_gratis.text = "Seleccionar"
         self.btn_mensual.text = "Seleccionar"
         self.btn_anual.text = "Seleccionar"
 
-        if DATOS_USUARIO["membresia"] == "Gratis":
-            self.card_gratis.md_bg_color = (0.3, 0.3, 0.3, 1)
-            self.btn_gratis.text = "Plan Actual"
-        elif DATOS_USUARIO["membresia"] == "Premium Mensual":
-            self.card_mensual.md_bg_color = (0.2, 0.3, 0.5, 1)
-            self.btn_mensual.text = "Plan Actual"
-        elif DATOS_USUARIO["membresia"] == "Premium Anual":
-            self.card_anual.md_bg_color = (0.5, 0.4, 0.1, 1)
-            self.btn_anual.text = "Plan Actual"
+        membresia_actual = DATOS_USUARIO.get("membresia", "Gratis")
+        if membresia_actual == "Gratis":
+            self.card_gratis.line_color = COLOR_AMARILLO
+            self.btn_gratis.text = "Plan Actual (✅ Activo)"
+        elif membresia_actual == "Premium Mensual":
+            self.card_mensual.line_color = COLOR_AMARILLO
+            self.btn_mensual.text = "Plan Actual (✅ Activo)"
+        elif membresia_actual == "Premium Anual":
+            self.card_anual.line_color = COLOR_AMARILLO
+            self.btn_anual.text = "Plan Actual (✅ Activo)"
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        from kivy.metrics import dp
         layout = FloatLayout()
         scroll = ScrollView(size_hint=(1, 1))
-        box = BoxLayout(orientation='vertical', padding=20, spacing=15, size_hint_y=None)
+        box = BoxLayout(orientation='vertical', padding=dp(20), spacing=dp(15), size_hint_y=None)
         box.bind(minimum_height=box.setter('height'))
         
-        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=50)
+        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(50))
         btn_back = MDIconButton(icon="arrow-left", on_release=lambda x: self.volver())
         header.add_widget(btn_back)
-        header.add_widget(MDLabel(text="Planes Premium", font_style="H5", bold=True))
+        header.add_widget(MDLabel(text="Planes Premium", font_style="H5", bold=True, text_color=COLOR_AMARILLO, theme_text_color="Custom"))
         box.add_widget(header)
 
-        self.card_gratis = MDCard(orientation='horizontal', padding=14, spacing=14, size_hint_y=None, height=250, radius=[20])
-        self.card_gratis.add_widget(Image(source='img_plan_gratis.png', allow_stretch=True, keep_ratio=True, size_hint=(0.48, 1)))
-        info_gratis = BoxLayout(orientation='vertical', spacing=8, size_hint_x=0.52)
-        info_gratis.add_widget(MDLabel(text="Básico", font_style="H6"))
-        info_gratis.add_widget(MDLabel(text="$0.00 / mes", font_style="H5", bold=True))
-        info_gratis.add_widget(MDLabel(text="3 Ejercicios básicos\nHistorial limitado\nSin rutinas personalizadas", font_style="Caption"))
-        self.btn_gratis = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=46, md_bg_color=(0.4, 0.4, 0.4, 1), on_release=lambda x: self.seleccionar_plan("Gratis", 0))
-        info_gratis.add_widget(self.btn_gratis)
-        self.card_gratis.add_widget(info_gratis)
+        # Básico
+        self.card_gratis = MDCard(orientation='vertical', padding=dp(15), spacing=dp(10), size_hint_y=None, height=dp(160), radius=[15], md_bg_color=(0.1, 0.1, 0.1, 1), line_color=(0.2, 0.2, 0.2, 1))
+        row1 = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(50))
+        row1.add_widget(MDIconButton(icon="currency-usd-off", theme_text_color="Secondary"))
+        title_box = BoxLayout(orientation='vertical')
+        title_box.add_widget(MDLabel(text="Básico", font_style="H6", bold=True))
+        title_box.add_widget(MDLabel(text="$0.00 / mes", font_style="Caption", theme_text_color="Secondary"))
+        row1.add_widget(title_box)
+        self.card_gratis.add_widget(row1)
+        self.card_gratis.add_widget(MDLabel(text="3 Ejercicios básicos • Historial limitado • Sin rutinas IA", font_style="Caption", theme_text_color="Secondary"))
+        self.btn_gratis = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=dp(45), md_bg_color=(0.2,0.2,0.2,1), text_color=(1,1,1,1), on_release=lambda x: self.seleccionar_plan("Gratis", 0))
+        self.card_gratis.add_widget(self.btn_gratis)
         box.add_widget(self.card_gratis)
 
-        self.card_mensual = MDCard(orientation='horizontal', padding=14, spacing=14, size_hint_y=None, height=250, radius=[20])
-        self.card_mensual.add_widget(Image(source='img_plan_mensual.png', allow_stretch=True, keep_ratio=True, size_hint=(0.48, 1)))
-        info_mensual = BoxLayout(orientation='vertical', spacing=8, size_hint_x=0.52)
-        info_mensual.add_widget(MDLabel(text="Premium Mensual", font_style="H6", text_color=(0, 0.8, 1, 1), theme_text_color="Custom"))
-        info_mensual.add_widget(MDLabel(text="$9.99 / mes", font_style="H5", bold=True))
-        info_mensual.add_widget(MDLabel(text="Todos los ejercicios\nHistorial ilimitado\nRutinas IA", font_style="Caption"))
-        self.btn_mensual = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=46, md_bg_color=(0, 0.5, 0.8, 1), on_release=lambda x: self.seleccionar_plan("Premium Mensual", 9.99))
-        info_mensual.add_widget(self.btn_mensual)
-        self.card_mensual.add_widget(info_mensual)
+        # Mensual
+        self.card_mensual = MDCard(orientation='vertical', padding=dp(15), spacing=dp(10), size_hint_y=None, height=dp(200), radius=[15], md_bg_color=(0.1, 0.1, 0.1, 1), line_color=(0.2, 0.2, 0.2, 1))
+        row2 = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(50))
+        row2.add_widget(MDIconButton(icon="star-outline", theme_text_color="Custom", text_color=COLOR_AMARILLO))
+        title_box2 = BoxLayout(orientation='vertical')
+        title_box2.add_widget(MDLabel(text="Premium Mensual", font_style="H6", bold=True, theme_text_color="Custom", text_color=COLOR_AMARILLO))
+        title_box2.add_widget(MDLabel(text="$9.99 / mes", font_style="Caption", theme_text_color="Secondary"))
+        row2.add_widget(title_box2)
+        self.card_mensual.add_widget(row2)
+        self.card_mensual.add_widget(MDLabel(text="Todos los ejercicios • Historial ilimitado • Cámara IA • Rutinas personalizadas", font_style="Caption", theme_text_color="Secondary"))
+        self.btn_mensual = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=dp(45), md_bg_color=COLOR_AMARILLO, text_color=(0,0,0,1), on_release=lambda x: self.seleccionar_plan("Premium Mensual", 9.99))
+        self.card_mensual.add_widget(self.btn_mensual)
         box.add_widget(self.card_mensual)
 
-        self.card_anual = MDCard(orientation='horizontal', padding=14, spacing=14, size_hint_y=None, height=270, radius=[20])
-        self.card_anual.add_widget(Image(source='img_plan_anual.png', allow_stretch=True, keep_ratio=True, size_hint=(0.48, 1)))
-        info_anual = BoxLayout(orientation='vertical', spacing=8, size_hint_x=0.52)
-        badge = MDLabel(text="MEJOR VALOR", font_style="Caption", bold=True, text_color=(1, 0.84, 0, 1), theme_text_color="Custom")
-        info_anual.add_widget(badge)
-        info_anual.add_widget(MDLabel(text="Premium Anual", font_style="H6", text_color=(1, 0.84, 0, 1), theme_text_color="Custom"))
-        info_anual.add_widget(MDLabel(text="$79.99 / año", font_style="H5", bold=True))
-        info_anual.add_widget(MDLabel(text="Todo lo mensual\nAhorra un 33%\nSoporte prioritario", font_style="Caption"))
-        self.btn_anual = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=46, md_bg_color=(0.8, 0.7, 0, 1), on_release=lambda x: self.seleccionar_plan("Premium Anual", 79.99))
-        info_anual.add_widget(self.btn_anual)
-        self.card_anual.add_widget(info_anual)
+        # Anual
+        self.card_anual = MDCard(orientation='vertical', padding=dp(15), spacing=dp(5), size_hint_y=None, height=dp(240), radius=[15], md_bg_color=(0.1, 0.1, 0.1, 1), line_color=COLOR_AMARILLO)
+        
+        badge_bg = MDCard(md_bg_color=COLOR_AMARILLO, radius=[10], size_hint=(None, None), size=(dp(120), dp(25)), pos_hint={"center_x": 0.5})
+        badge = MDLabel(text="⭐ MEJOR VALOR", font_style="Caption", bold=True, theme_text_color="Custom", text_color=(0,0,0,1), halign="center")
+        badge_bg.add_widget(badge)
+        self.card_anual.add_widget(badge_bg)
+
+        row3 = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(50))
+        row3.add_widget(MDIconButton(icon="crown-outline", theme_text_color="Custom", text_color=COLOR_AMARILLO))
+        title_box3 = BoxLayout(orientation='vertical')
+        title_box3.add_widget(MDLabel(text="Premium Anual", font_style="H6", bold=True, theme_text_color="Custom", text_color=COLOR_AMARILLO))
+        title_box3.add_widget(MDLabel(text="$79.99 / año [color=#00cc44]Ahorra 33%[/color]", markup=True, font_style="Caption", theme_text_color="Secondary"))
+        row3.add_widget(title_box3)
+        self.card_anual.add_widget(row3)
+        self.card_anual.add_widget(MDLabel(text="Todo lo mensual • Soporte prioritario • Acceso anticipado", font_style="Caption", theme_text_color="Secondary"))
+        self.btn_anual = MDFillRoundFlatButton(text="Seleccionar", size_hint=(1, None), height=dp(45), md_bg_color=COLOR_AMARILLO, text_color=(0,0,0,1), on_release=lambda x: self.seleccionar_plan("Premium Anual", 79.99))
+        self.card_anual.add_widget(self.btn_anual)
         box.add_widget(self.card_anual)
 
         scroll.add_widget(box)
@@ -859,7 +998,6 @@ class PantallaPago(Screen):
         plan = DATOS_USUARIO.get("plan_temp", "Premium")
         precio = DATOS_USUARIO.get("precio_temp", "0.00")
         self.lbl_resumen.text = f"Pagando: {plan} (${precio})"
-        self.lbl_contenido_plan.text = CONTENIDO_PLANES.get(plan, "Incluye beneficios premium de FLEX-REX.")
         self.txt_nombre.text = ""
         self.txt_tarjeta.text = ""
         self.txt_fecha.text = ""
@@ -867,58 +1005,42 @@ class PantallaPago(Screen):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        from kivy.metrics import dp
         layout = FloatLayout()
-        box = BoxLayout(orientation='vertical', padding=25, spacing=15)
+        box = BoxLayout(orientation='vertical', padding=dp(25), spacing=dp(15))
         
-        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=50)
+        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(50))
         btn_back = MDIconButton(icon="arrow-left", on_release=lambda x: self.volver())
         header.add_widget(btn_back)
-        header.add_widget(MDLabel(text="Pago Seguro", font_style="H5", bold=True))
+        header.add_widget(MDLabel(text="Pago Seguro", font_style="H5", bold=True, text_color=COLOR_AMARILLO, theme_text_color="Custom"))
+        header.add_widget(MDIconButton(icon="lock-outline", theme_text_color="Custom", text_color=(0,0.8,0.3,1)))
         box.add_widget(header)
 
-        self.lbl_resumen = MDLabel(text="Pagando: Plan", font_style="Subtitle1", text_color=(0, 0.8, 0.3, 1), theme_text_color="Custom", size_hint_y=None, height=30)
-        box.add_widget(self.lbl_resumen)
-
-        card_contenido = MDCard(
-            orientation="vertical",
-            padding=15,
-            spacing=6,
-            md_bg_color=(0.12, 0.12, 0.16, 1),
-            radius=[15],
-            size_hint_y=None,
-            height=120
+        self.card_resumen = MDCard(
+            orientation='vertical', size_hint=(1, None), height=dp(50), padding=dp(10),
+            md_bg_color=(0.1, 0.1, 0.05, 1), radius=[10], line_color=COLOR_AMARILLO
         )
-        card_contenido.add_widget(MDLabel(
-            text="Contenido del plan",
-            font_style="Subtitle1",
-            bold=True,
-            theme_text_color="Custom",
-            text_color=(1, 0.84, 0, 1),
-            size_hint_y=None,
-            height=28
-        ))
-        self.lbl_contenido_plan = MDLabel(
-            text="",
-            font_style="Caption",
-            theme_text_color="Primary"
+        self.lbl_resumen = MDLabel(
+            text="Pagando: Plan", font_style="Subtitle1", bold=True,
+            text_color=COLOR_AMARILLO, theme_text_color="Custom", halign="center"
         )
-        card_contenido.add_widget(self.lbl_contenido_plan)
-        box.add_widget(card_contenido)
+        self.card_resumen.add_widget(self.lbl_resumen)
+        box.add_widget(self.card_resumen)
 
-        preview = MDCard(md_bg_color=(0.1, 0.1, 0.2, 1), radius=[15], size_hint_y=None, height=150, padding=20, orientation="vertical")
-        preview.add_widget(MDIconButton(icon="integrated-circuit", theme_text_color="Custom", text_color=(1, 0.84, 0, 1)))
+        preview = MDCard(md_bg_color=(0.1, 0.1, 0.15, 1), line_color=(0.2,0.2,0.3,1), radius=[15], size_hint_y=None, height=dp(130), padding=dp(15), orientation="vertical")
+        preview.add_widget(MDIconButton(icon="credit-card-chip", theme_text_color="Custom", text_color=COLOR_AMARILLO))
         preview.add_widget(MDLabel(text="**** **** **** ****", font_style="H5", theme_text_color="Secondary"))
         
         row_prev = BoxLayout(orientation="horizontal")
-        row_prev.add_widget(MDLabel(text="TITULAR", font_style="Caption"))
-        row_prev.add_widget(MDLabel(text="MM/AA", font_style="Caption", halign="right"))
+        row_prev.add_widget(MDLabel(text="TITULAR", font_style="Caption", theme_text_color="Secondary"))
+        row_prev.add_widget(MDLabel(text="MM/AA", font_style="Caption", halign="right", theme_text_color="Secondary"))
         preview.add_widget(row_prev)
         box.add_widget(preview)
 
-        self.txt_nombre = MDTextField(hint_text="Nombre del Titular", mode="rectangle", icon_left="account", size_hint_y=None, height=50)
-        self.txt_tarjeta = MDTextField(hint_text="Número de Tarjeta", mode="rectangle", icon_left="credit-card", size_hint_y=None, height=50, max_text_length=16)
+        self.txt_nombre = MDTextField(hint_text="Nombre del Titular", mode="rectangle", size_hint_y=None, height=dp(50))
+        self.txt_tarjeta = MDTextField(hint_text="Número de Tarjeta", mode="rectangle", size_hint_y=None, height=dp(50), max_text_length=16)
         
-        row_fechas = BoxLayout(orientation='horizontal', spacing=10, size_hint_y=None, height=50)
+        row_fechas = BoxLayout(orientation='horizontal', spacing=dp(10), size_hint_y=None, height=dp(50))
         self.txt_fecha = MDTextField(hint_text="MM/AA", mode="rectangle")
         self.txt_cvv = MDTextField(hint_text="CVV", mode="rectangle", max_text_length=3, password=True)
         row_fechas.add_widget(self.txt_fecha)
@@ -928,7 +1050,7 @@ class PantallaPago(Screen):
         box.add_widget(self.txt_tarjeta)
         box.add_widget(row_fechas)
 
-        btn_pagar = MDFillRoundFlatButton(text="Procesar Pago", icon="lock", size_hint=(1, None), height=50, md_bg_color=(0, 0.7, 0.3, 1), on_release=lambda x: self.procesar_pago())
+        btn_pagar = MDFillRoundFlatButton(text="🔒 Procesar Pago", size_hint=(1, None), height=dp(50), md_bg_color=COLOR_AMARILLO, text_color=(0,0,0,1), on_release=lambda x: self.procesar_pago())
         box.add_widget(btn_pagar)
 
         box.add_widget(MDLabel(text="", size_hint_y=1))
@@ -954,64 +1076,63 @@ class PantallaPago(Screen):
 class PantallaConfirmacion(Screen):
     def on_enter(self, *args):
         self.lbl_plan.text = f"Plan Activado: {DATOS_USUARIO['membresia']}"
-        self.lbl_beneficios.text = CONTENIDO_PLANES.get(DATOS_USUARIO["membresia"], "Beneficios premium activados.")
         self.animar_check()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        from kivy.metrics import dp
         layout = FloatLayout()
-        box = BoxLayout(orientation='vertical', padding=30, spacing=20)
+        box = BoxLayout(orientation='vertical', padding=dp(30), spacing=dp(20))
         
-        box.add_widget(MDLabel(text="", size_hint_y=0.2))
+        box.add_widget(MDLabel(text="", size_hint_y=0.1))
 
         self.icon_check = MDIconButton(
-            icon="check-circle", 
+            icon="check-circle-outline", 
             icon_size="100sp", 
             theme_text_color="Custom", 
             text_color=(0, 0.8, 0.3, 1),
-            pos_hint={"center_x": 0.5},
-            size_hint=(None, None), size=(120, 120)
+            pos_hint={"center_x": 0.5}
         )
         box.add_widget(self.icon_check)
-        box.add_widget(MDLabel(text="Pago realizado con exito", halign="center", font_style="H4", bold=True))
 
-        box.add_widget(MDLabel(text="¡Pago Exitoso!", halign="center", font_style="H4", bold=True))
-        self.lbl_plan = MDLabel(text="Plan Activado: -", halign="center", font_style="Subtitle1", theme_text_color="Secondary")
-        box.add_widget(self.lbl_plan)
+        box.add_widget(MDLabel(text="¡Pago Exitoso!", halign="center", font_style="H4", bold=True, text_color=COLOR_AMARILLO, theme_text_color="Custom"))
+
+        self.card_plan = MDCard(orientation='vertical', size_hint_y=None, height=dp(60), padding=dp(10), md_bg_color=(0.1, 0.1, 0.05, 1), radius=[10])
+        self.lbl_plan = MDLabel(text="Plan Activado: -", halign="center", font_style="H6", bold=True)
+        self.card_plan.add_widget(self.lbl_plan)
+        box.add_widget(self.card_plan)
 
         card_beneficios = MDCard(
             orientation="vertical",
-            padding=18,
-            spacing=8,
-            md_bg_color=(0.12, 0.12, 0.16, 1),
+            padding=dp(15),
+            spacing=dp(5),
+            md_bg_color=(0.1, 0.1, 0.1, 1),
             radius=[15],
             size_hint_y=None,
-            height=145
+            height=dp(130),
+            line_color=(0.2, 0.3, 0.2, 1)
         )
         card_beneficios.add_widget(MDLabel(
-            text="Todo lo que recibes",
-            halign="center",
-            font_style="Subtitle1",
+            text="Desbloqueado para ti:",
+            font_style="Subtitle2",
             bold=True,
             theme_text_color="Custom",
-            text_color=(1, 0.84, 0, 1),
-            size_hint_y=None,
-            height=30
+            text_color=(0, 0.8, 0.3, 1)
         ))
+        
         self.lbl_beneficios = MDLabel(
-            text="",
-            halign="center",
-            font_style="Caption",
-            theme_text_color="Primary"
+            text="[color=#00cc44]✓[/color] Cámara IA activa\n[color=#00cc44]✓[/color] Rutinas personalizadas\n[color=#00cc44]✓[/color] Historial ilimitado",
+            markup=True,
+            font_style="Caption"
         )
         card_beneficios.add_widget(self.lbl_beneficios)
         box.add_widget(card_beneficios)
 
-        box.add_widget(MDLabel(text="Gracias por confiar en FLEX-REX. Disfruta de tus nuevos beneficios premium.", halign="center", font_style="Body2", theme_text_color="Secondary"))
+        box.add_widget(MDLabel(text="Gracias por confiar en FLEX-REX.\nDisfruta de tus nuevos beneficios premium.", halign="center", font_style="Caption", theme_text_color="Secondary"))
 
-        box.add_widget(MDLabel(text="", size_hint_y=0.2))
+        box.add_widget(MDLabel(text="", size_hint_y=0.1))
 
-        btn_comenzar = MDFillRoundFlatButton(text="Comenzar a Entrenar", size_hint=(1, None), height=50, md_bg_color=(1, 0.2, 0.2, 1), on_release=lambda x: self.ir_inicio())
+        btn_comenzar = MDFillRoundFlatButton(text="Comenzar a Entrenar", size_hint=(1, None), height=dp(50), md_bg_color=COLOR_AMARILLO, text_color=(0,0,0,1), on_release=lambda x: self.ir_inicio())
         box.add_widget(btn_comenzar)
 
         layout.add_widget(box)
